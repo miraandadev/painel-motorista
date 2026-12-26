@@ -131,7 +131,8 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
     <div class="col">
       <div class="card">
         <h2>Orçamento particular</h2>
-        <label>Endereço de saída<input id="p-origem" placeholder="Rua, número, cidade" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="p-gps" checked>Sair da minha localização atual (GPS)</label>
+        <label hidden>Endereço de saída<input id="p-origem" placeholder="Rua, número, cidade" autocomplete="off"></label>
         <label>Endereço de destino<input id="p-destino" placeholder="Rua, número, cidade" autocomplete="off"></label>
         <div class="two" style="align-items:stretch">
           <a class="primary" id="p-mapa" target="_blank" rel="noopener" href="https://www.google.com/maps">Abrir no Google Maps</a>
@@ -283,7 +284,7 @@ function whats(){
   const valido=orc&&f.length>=12&&f.length<=13;
   a.setAttribute('aria-disabled',valido?'false':'true');
   if(!valido){a.href='#';$('p-msg').textContent=orc?'Digite o WhatsApp do cliente com DDD.':'';return}
-  const o=$('p-origem').value.trim(),d=$('p-destino').value.trim();
+  const o=saidaTxt(),d=$('p-destino').value.trim();
   const txt=['Olá! Segue o orçamento da corrida:',o&&'Saída: '+o,d&&'Destino: '+d,($('p-volta').checked?'Ida e volta: ':'Distância: ')+dec(orc.km)+' km','Valor: '+brl(orc.valor)].filter(Boolean).join('\n');
   a.href='https://wa.me/'+f+'?text='+encodeURIComponent(txt);$('p-msg').textContent='';
 }
@@ -297,13 +298,30 @@ async function geo(q){
   const j=await r.json();if(!j.length)return null;
   const v={lat:j[0].lat,lon:j[0].lon,nome:j[0].display_name};cacheGeo.set(q,v);return v;
 }
+let gps=null;
+function posicao(){return new Promise((ok,no)=>{
+  if(!navigator.geolocation)return no(new Error('Este navegador não tem GPS. Desmarque a opção e digite o endereço de saída.'));
+  navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lon:p.coords.longitude}),
+    er=>no(new Error(er.code===1?'A localização está bloqueada. Libere o GPS para este site no navegador ou digite o endereço de saída.':'Não consegui pegar sua localização agora. Ligue o GPS ou digite o endereço de saída.')),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:30000})})}
+const saidaTxt=()=>$('p-gps').checked?(gps&&gps.nome?curto(gps.nome):'Minha localização atual'):$('p-origem').value.trim();
+const msgRota=(km,sa,de)=>'Rota de '+dec(km)+' km. Confira os locais:\nSaída: '+sa+'\nDestino: '+curto(de);
 async function buscarKm(){
-  const o=$('p-origem').value.trim(),d=$('p-destino').value.trim(),st=$('p-rota'),id=++rotaId;
-  st.textContent='Calculando a rota…';$('p-calc').disabled=true;
+  const usaGps=$('p-gps').checked,o=$('p-origem').value.trim(),d=$('p-destino').value.trim(),st=$('p-rota'),id=++rotaId;
+  $('p-calc').disabled=true;
   try{
-    const a=await geo(o);if(id!==rotaId)return;
-    if(!a){st.textContent='Não encontrei o endereço de saída. Inclua a cidade, por exemplo: Rua X, 100, Fortaleza.';return}
-    if(!cacheGeo.has(d))await espera(1100);
+    let a;
+    if(usaGps){
+      st.textContent='Pegando sua localização…';
+      try{gps=await posicao()}catch(err){if(id===rotaId){st.textContent=err.message;$('p-gps').checked=false;gpsToggle(false)}return}
+      if(id!==rotaId)return;a=gps;
+    }else{
+      st.textContent='Calculando a rota…';
+      a=await geo(o);if(id!==rotaId)return;
+      if(!a){st.textContent='Não encontrei o endereço de saída. Inclua a cidade, por exemplo: Rua X, 100, Fortaleza.';return}
+      if(!cacheGeo.has(d))await espera(1100);
+    }
+    st.textContent='Calculando a rota…';
     const b=await geo(d);if(id!==rotaId)return;
     if(!b){st.textContent='Não encontrei o endereço de destino. Inclua a cidade, por exemplo: Rua X, 100, Fortaleza.';return}
     const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+a.lon+','+a.lat+';'+b.lon+','+b.lat+'?overview=false');
@@ -313,20 +331,32 @@ async function buscarKm(){
     if(!m){st.textContent='Não achei uma rota de carro entre os dois endereços.';return}
     const km=Math.round(m/100)/10;
     $('p-km').value=dec(km);particular();
-    st.textContent='Rota de '+dec(km)+' km. Confira os locais encontrados:\nSaída: '+curto(a.nome)+'\nDestino: '+curto(b.nome);
+    st.textContent=msgRota(km,usaGps?saidaTxt():curto(a.nome),b.nome);
+    if(usaGps&&!gps.nome){
+      try{
+        await espera(1100);
+        const r2=await fetch('https://nominatim.openstreetmap.org/reverse?'+new URLSearchParams({format:'json',lat:gps.lat,lon:gps.lon,zoom:'18','accept-language':'pt-BR'}));
+        const j2=r2.ok?await r2.json():null;
+        if(j2&&j2.display_name&&id===rotaId){gps.nome=j2.display_name;st.textContent=msgRota(km,saidaTxt(),b.nome);whats()}
+      }catch(_){}
+    }
   }catch(e){if(id===rotaId)st.textContent='Não consegui calcular os km agora. Abra a rota no mapa e digite os km.'}
   finally{if(id===rotaId)$('p-calc').disabled=false}
 }
 function mapa(){
-  const q=new URLSearchParams({api:'1',travelmode:'driving'}),o=$('p-origem').value.trim(),d=$('p-destino').value.trim();
+  const q=new URLSearchParams({api:'1',travelmode:'driving'}),o=$('p-gps').checked?'':$('p-origem').value.trim(),d=$('p-destino').value.trim();
   if(o)q.set('origin',o);if(d)q.set('destination',d);
   $('p-mapa').href='https://www.google.com/maps/dir/?'+q;
   $('p-waze').href=d?'https://waze.com/ul?'+new URLSearchParams({q:d,navigate:'yes'}):'https://waze.com/ul';
 }
-$('p-origem').oninput=$('p-destino').oninput=()=>{rotaId++;$('p-rota').textContent='';$('p-calc').disabled=false;mapa();$('p-km').value='';particular()};
-const auto=()=>{if($('p-origem').value.trim()&&$('p-destino').value.trim())buscarKm()};
+$('p-origem').oninput=$('p-destino').oninput=()=>{rotaId++;gps=null;$('p-rota').textContent='';$('p-calc').disabled=false;mapa();$('p-km').value='';particular()};
+const pronto2=()=>$('p-destino').value.trim()&&($('p-gps').checked||$('p-origem').value.trim());
+const auto=()=>{if(pronto2())buscarKm()};
+function gpsToggle(rodar=true){rotaId++;gps=null;$('p-calc').disabled=false;$('p-origem').parentElement.hidden=$('p-gps').checked;
+  if(rodar){$('p-rota').textContent='';$('p-km').value=''}mapa();particular();if(rodar)auto()}
+$('p-gps').onchange=()=>gpsToggle();
 $('p-origem').onchange=$('p-destino').onchange=auto;
-$('p-calc').onclick=()=>{if(!$('p-origem').value.trim()||!$('p-destino').value.trim())$('p-rota').textContent='Preencha a saída e o destino.';else buscarKm()};
+$('p-calc').onclick=()=>{if(!pronto2())$('p-rota').textContent=$('p-gps').checked?'Preencha o destino.':'Preencha a saída e o destino.';else buscarKm()};
 $('p-km').oninput=$('p-volta').onchange=particular;
 $('p-fone').oninput=whats;
 $('p-lancar').onclick=()=>{
