@@ -95,8 +95,22 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
         <label>Aplicativo<select id="plataforma"><option>Uber</option><option>99</option><option>inDrive</option><option>Particular</option><option>Vários</option></select></label>
       </div>
       <label id="f-cat" hidden>Categoria<select id="categoria"><option>Combustível</option><option>Alimentação</option><option>Manutenção</option><option>Lavagem</option><option>Aluguel ou parcela do carro</option><option>Seguro e impostos</option><option>Celular e internet</option><option>Outros</option></select></label>
+      <div class="seg" id="modo-g">
+        <button type="button" data-m="corrida" aria-pressed="true">Uma corrida</button>
+        <button type="button" data-m="dia" aria-pressed="false">Dia inteiro</button>
+      </div>
       <label>Valor (R$)<input id="valor" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
-      <div id="f-km">
+      <div id="f-corr" class="col">
+        <div class="two">
+          <label>Km da corrida<input id="kmc" inputmode="decimal" placeholder="ex.: 8,5" autocomplete="off"></label>
+          <label>Tempo (minutos)<input id="minc" inputmode="numeric" placeholder="ex.: 25" autocomplete="off"></label>
+        </div>
+        <div class="stats">
+          <div><span class="muted">Valor por km</span><b id="pv-km">—</b></div>
+          <div><span class="muted">Valor por hora</span><b id="pv-h">—</b></div>
+        </div>
+      </div>
+      <div id="f-km" hidden>
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="two">
             <label>Km inicial (painel)<input id="kmi" inputmode="numeric" autocomplete="off"></label>
@@ -189,7 +203,10 @@ function render(){
 function linha(i){
   const li=document.createElement('li'),info=document.createElement('span'),v=document.createElement('span'),b=document.createElement('button');
   const det=[i.data.split('-').reverse().slice(0,2).join('/')];
-  if(i.km)det.push(dec(i.km)+' km');if(i.horas)det.push(dec(i.horas)+' h');
+  if(i.corrida)det.push('corrida');
+  if(i.km)det.push(dec(i.km)+' km');
+  if(i.corrida&&i.min)det.push(dec(i.min)+' min');else if(i.horas)det.push(dec(i.horas)+' h');
+  if(i.tipo==='ganho'){if(i.km>0)det.push(brl(i.valor/i.km)+'/km');if(i.horas>0)det.push(brl(i.valor/i.horas)+'/h')}
   const t=document.createElement('strong'),s=document.createElement('div');
   t.textContent=i.nome;s.className='muted';s.textContent=det.join(' · ');info.append(t,s);
   v.className='v '+(i.tipo==='ganho'?'good':'bad');v.textContent=(i.tipo==='ganho'?'+':'−')+brl(i.valor);
@@ -209,7 +226,16 @@ document.querySelector('nav').onclick=e=>{const v=e.target.dataset.v;if(!v)retur
   e.target.setAttribute('aria-current','page');scrollTo(0,0)};
 function segmento(id,fn){$(id).onclick=e=>{if(e.target.tagName!=='BUTTON')return;for(const b of $(id).children)b.setAttribute('aria-pressed',b===e.target);fn(e.target.dataset)}}
 segmento('periodo',d=>{periodo=d.p;render()});
-segmento('tipo',d=>{tipo=d.t;const g=tipo==='ganho';$('plataforma').parentElement.hidden=!g;$('f-km').hidden=!g;$('f-cat').hidden=g;$('salvar').textContent='Salvar '+tipo;$('msg').textContent=''});
+let modoG='corrida';
+function visao(){const g=tipo==='ganho';
+  $('plataforma').parentElement.hidden=!g;$('modo-g').hidden=!g;
+  $('f-corr').hidden=!(g&&modoG==='corrida');$('f-km').hidden=!(g&&modoG==='dia');
+  $('f-cat').hidden=g;$('salvar').textContent=g&&modoG==='corrida'?'Salvar corrida':'Salvar '+tipo;$('msg').textContent=''}
+segmento('tipo',d=>{tipo=d.t;visao()});
+segmento('modo-g',d=>{modoG=d.m;visao()});
+function prev(){const v=num($('valor').value),k=num($('kmc').value),m=num($('minc').value);
+  $('pv-km').textContent=v>0&&k>0?brl(v/k):'—';$('pv-h').textContent=v>0&&m>0?brl(v/(m/60)):'—'}
+$('valor').oninput=$('kmc').oninput=$('minc').oninput=prev;
 
 function kmAuto(){const a=num($('kmi').value),b=num($('kmf').value);if(a>0&&b>=a)$('kmr').value=dec(b-a)}
 $('kmi').oninput=$('kmf').oninput=kmAuto;
@@ -220,7 +246,11 @@ $('form').onsubmit=async e=>{
   if(!data)return erro('Escolha a data.');
   if(!(valor>0))return erro('Digite um valor maior que zero.');
   const item={tipo,data,valor,criado:Date.now(),nome:tipo==='ganho'?$('plataforma').value:$('categoria').value};
-  if(tipo==='ganho'){
+  if(tipo==='ganho'&&modoG==='corrida'){
+    const km=num($('kmc').value),min=num($('minc').value);
+    if(!(km>0)||!(min>0))return erro('Informe os km e os minutos da corrida, só com números.');
+    item.km=km;item.min=min;item.horas=min/60;item.corrida=true;
+  }else if(tipo==='ganho'){
     const a=num($('kmi').value),b=num($('kmf').value),km=num($('kmr').value),h=num($('horas').value);
     if([a,b,km,h].some(Number.isNaN))return erro('Confira os campos de km e horas: use só números.');
     if(a&&b&&b<a)return erro('O km final precisa ser maior que o inicial.');
@@ -228,8 +258,8 @@ $('form').onsubmit=async e=>{
   }
   $('salvar').disabled=true;
   try{await store.salvar(item);
-    for(const id of ['valor','kmi','kmf','kmr','horas'])$(id).value='';
-    m.className='msg good';m.textContent=item.tipo==='ganho'?'Ganho de '+brl(valor)+' salvo.':'Despesa de '+brl(valor)+' salva.';
+    for(const id of ['valor','kmi','kmf','kmr','horas','kmc','minc'])$(id).value='';prev();
+    m.className='msg good';m.textContent=item.corrida?'Corrida de '+brl(valor)+' salva.':item.tipo==='ganho'?'Ganho de '+brl(valor)+' salvo.':'Despesa de '+brl(valor)+' salva.';
   }catch(err){erro('Não foi possível salvar. Verifique a conexão e tente de novo.')}
   $('salvar').disabled=false;
 };
@@ -268,7 +298,7 @@ $('p-lancar').onclick=()=>{
   const o=orc;
   document.querySelector('#tipo [data-t=ganho]').click();
   $('plataforma').value='Particular';$('valor').value=o.valor.toFixed(2).replace('.',',');
-  $('kmr').value=dec(o.km);$('kmi').value=$('kmf').value='';
+  document.querySelector('#modo-g [data-m=corrida]').click();$('kmc').value=dec(o.km);$('minc').value='';$('kmi').value=$('kmf').value='';prev();
   document.querySelector('nav [data-v=lancar]').click();
   $('msg').className='msg';$('msg').textContent='Confira os dados e toque em Salvar ganho.';
 };
