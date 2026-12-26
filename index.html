@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <style>html{-webkit-text-size-adjust:100%}body{margin:0}:root{padding-top:env(safe-area-inset-top,0px)}</style>
 <title>Painel do motorista</title>
-<meta name="description" content="App de gestão financeira para motorista de aplicativo. Lance ganhos, despesas e quilômetros, veja lucro líquido, valor por km e por hora e faça orçamento de corrida particular por km. Controle de corridas em português, feito para celular.">
+<meta name="description" content="App de gestão financeira para motorista de aplicativo. Lance ganhos, despesas e quilômetros, veja lucro líquido, valor por km e por hora e faça orçamento de corrida particular por km, com os km calculados pelo endereço. Controle de corridas em português, feito para celular.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <style>
 /* layout: coluna única de celular, painel tipo taxímetro no topo, navegação fixa embaixo */
@@ -138,7 +138,9 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
           <a class="primary" id="p-waze" target="_blank" rel="noopener" href="https://waze.com/ul">Abrir no Waze</a>
         </div>
         <p class="muted">O Waze traça a rota a partir de onde você está agora, até o destino.</p>
-        <label>Km da rota (só a ida)<input id="p-km" inputmode="decimal" placeholder="copie do mapa, ex.: 12,4"></label>
+        <button type="button" class="outline" id="p-calc">Calcular km pelo endereço</button>
+        <p class="muted" id="p-rota" role="status" style="white-space:pre-line"></p>
+        <label>Km da rota (só a ida)<input id="p-km" inputmode="decimal" placeholder="preenche sozinho ou digite" autocomplete="off"></label>
         <label class="check"><input type="checkbox" id="p-volta">Cobrar ida e volta</label>
         <label>WhatsApp do cliente<input id="p-fone" type="tel" inputmode="tel" placeholder="(11) 91234-5678" autocomplete="off"></label>
       </div>
@@ -285,13 +287,46 @@ function whats(){
   const txt=['Olá! Segue o orçamento da corrida:',o&&'Saída: '+o,d&&'Destino: '+d,($('p-volta').checked?'Ida e volta: ':'Distância: ')+dec(orc.km)+' km','Valor: '+brl(orc.valor)].filter(Boolean).join('\n');
   a.href='https://wa.me/'+f+'?text='+encodeURIComponent(txt);$('p-msg').textContent='';
 }
+const cacheGeo=new Map();let rotaId=0;
+const espera=ms=>new Promise(r=>setTimeout(r,ms));
+const curto=n=>n.split(',').slice(0,3).join(',').trim();
+async function geo(q){
+  if(cacheGeo.has(q))return cacheGeo.get(q);
+  const r=await fetch('https://nominatim.openstreetmap.org/search?'+new URLSearchParams({format:'json',limit:'1',countrycodes:'br','accept-language':'pt-BR',q}));
+  if(!r.ok)throw new Error('geo');
+  const j=await r.json();if(!j.length)return null;
+  const v={lat:j[0].lat,lon:j[0].lon,nome:j[0].display_name};cacheGeo.set(q,v);return v;
+}
+async function buscarKm(){
+  const o=$('p-origem').value.trim(),d=$('p-destino').value.trim(),st=$('p-rota'),id=++rotaId;
+  st.textContent='Calculando a rota…';$('p-calc').disabled=true;
+  try{
+    const a=await geo(o);if(id!==rotaId)return;
+    if(!a){st.textContent='Não encontrei o endereço de saída. Inclua a cidade, por exemplo: Rua X, 100, Fortaleza.';return}
+    if(!cacheGeo.has(d))await espera(1100);
+    const b=await geo(d);if(id!==rotaId)return;
+    if(!b){st.textContent='Não encontrei o endereço de destino. Inclua a cidade, por exemplo: Rua X, 100, Fortaleza.';return}
+    const r=await fetch('https://router.project-osrm.org/route/v1/driving/'+a.lon+','+a.lat+';'+b.lon+','+b.lat+'?overview=false');
+    if(!r.ok)throw new Error('rota');
+    const j=await r.json();if(id!==rotaId)return;
+    const m=j.routes&&j.routes[0]&&j.routes[0].distance;
+    if(!m){st.textContent='Não achei uma rota de carro entre os dois endereços.';return}
+    const km=Math.round(m/100)/10;
+    $('p-km').value=dec(km);particular();
+    st.textContent='Rota de '+dec(km)+' km. Confira os locais encontrados:\nSaída: '+curto(a.nome)+'\nDestino: '+curto(b.nome);
+  }catch(e){if(id===rotaId)st.textContent='Não consegui calcular os km agora. Abra a rota no mapa e digite os km.'}
+  finally{if(id===rotaId)$('p-calc').disabled=false}
+}
 function mapa(){
   const q=new URLSearchParams({api:'1',travelmode:'driving'}),o=$('p-origem').value.trim(),d=$('p-destino').value.trim();
   if(o)q.set('origin',o);if(d)q.set('destination',d);
   $('p-mapa').href='https://www.google.com/maps/dir/?'+q;
   $('p-waze').href=d?'https://waze.com/ul?'+new URLSearchParams({q:d,navigate:'yes'}):'https://waze.com/ul';
 }
-$('p-origem').oninput=$('p-destino').oninput=()=>{mapa();$('p-km').value='';particular()};
+$('p-origem').oninput=$('p-destino').oninput=()=>{rotaId++;$('p-rota').textContent='';$('p-calc').disabled=false;mapa();$('p-km').value='';particular()};
+const auto=()=>{if($('p-origem').value.trim()&&$('p-destino').value.trim())buscarKm()};
+$('p-origem').onchange=$('p-destino').onchange=auto;
+$('p-calc').onclick=()=>{if(!$('p-origem').value.trim()||!$('p-destino').value.trim())$('p-rota').textContent='Preencha a saída e o destino.';else buscarKm()};
 $('p-km').oninput=$('p-volta').onchange=particular;
 $('p-fone').oninput=whats;
 $('p-lancar').onclick=()=>{
