@@ -219,7 +219,7 @@ function num(s){s=String(s).trim().replace(/[R$\s]/g,'');if(!s)return 0;
 const dia=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 
 // Contato para sugestões. Preencha um dos dois: WhatsApp com DDI e DDD, só números (ex.: 5585999999999), ou o usuário do Instagram, sem @.
-const CONTATO={whatsapp:'',instagram:''};
+const CONTATO={whatsapp:'5585994480947',instagram:''};
 function contato(){
   const w=CONTATO.whatsapp.replace(/\D/g,''),ig=CONTATO.instagram.replace(/[^\w.]/g,''),a=$('l-contato');
   if(w)a.href='https://wa.me/'+w+'?text='+encodeURIComponent('Olá! Tenho uma sugestão para o Painel do motorista: ');
