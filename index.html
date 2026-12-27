@@ -51,6 +51,10 @@ a.primary{display:flex;align-items:center;justify-content:center;text-align:cent
 a.primary[aria-disabled="true"]{opacity:.55;pointer-events:none}
 .outline{border-color:var(--line);background:var(--card)}
 label.check{flex-direction:row;align-items:center;gap:10px}.check input{width:22px;height:22px;accent-color:var(--accent)}
+.muted a{color:var(--fg)}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}.bar.ok i{background:var(--good)}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+details.card summary{cursor:pointer;font:600 20px var(--d)}details.card p{margin:8px 0 0;font-size:15px}
 .good{color:var(--good)}.bad{color:var(--bad)}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,1fr) 1.35fr;gap:4px;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 nav button{font-size:14px;padding:10px 2px;min-width:0}
@@ -60,6 +64,7 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
 <body>
 <main>
   <header><h1>Painel do motorista</h1><p class="muted" id="status">Conectando aos seus dados…</p></header>
+  <div class="card" id="ig-aviso" hidden><b>Abra no navegador do celular</b><span class="muted">Dentro do Instagram o GPS e a opção de adicionar à tela inicial costumam não funcionar. Toque nos três pontinhos e escolha “Abrir no navegador”.</span></div>
 
   <section id="v-painel">
     <div class="seg" id="periodo">
@@ -74,6 +79,11 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
         <div><small>Ganhos</small><b id="ganhos">R$ 0,00</b></div>
         <div><small>Despesas</small><b id="despesas">R$ 0,00</b></div>
       </div>
+    </div>
+    <div class="card" id="meta-card" hidden>
+      <div style="display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap"><b>Meta de hoje</b><span class="muted" id="meta-feito"></span></div>
+      <div class="bar" id="meta-bar" role="progressbar" aria-label="Progresso da meta de hoje" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+      <p class="msg" id="meta-txt"></p>
     </div>
     <div class="stats">
       <div><span class="muted">Km rodados</span><b id="km">0</b></div>
@@ -152,18 +162,43 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
       <a class="primary" id="p-whats" target="_blank" rel="noopener" aria-disabled="true" href="#">Enviar para o WhatsApp do cliente</a>
       <button type="button" class="outline" id="p-lancar" disabled>Lançar como ganho</button>
       <p class="msg" id="p-msg" role="status"></p>
+      <p class="muted">Endereços e rotas: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores do OpenStreetMap</a>. Os km são estimativas.</p>
     </div>
   </section>
 
   <section id="v-config" hidden>
     <form class="card" id="f-config" novalidate>
-      <h2>Sua tabela de preços</h2>
+      <h2>Preços e meta diária</h2>
       <label>Valor desejado por km (R$)<input id="pkm" inputmode="decimal" placeholder="ex.: 2,50" autocomplete="off"></label>
       <label>Taxa de saída (R$)<input id="base" inputmode="decimal" placeholder="opcional" autocomplete="off"></label>
       <label>Valor mínimo da corrida (R$)<input id="minimo" inputmode="decimal" placeholder="opcional" autocomplete="off"></label>
+      <label>Meta diária (R$)<input id="meta" inputmode="decimal" placeholder="ex.: 250" autocomplete="off"></label>
+      <label>A meta vale para<select id="metatipo"><option value="ganhos">Ganhos do dia, antes das despesas</option><option value="lucro">Lucro do dia, ganhos menos despesas</option></select></label>
       <button class="primary" type="submit" id="salvar-config" disabled>Salvar configurações</button>
       <p class="msg" id="c-msg" role="status"></p>
     </form>
+    <div class="card">
+      <h2>Seus dados</h2>
+      <p class="muted" id="dados-info"></p>
+      <div class="two" style="align-items:stretch">
+        <button type="button" class="outline" id="exportar">Exportar cópia</button>
+        <button type="button" class="outline" id="importar-btn">Importar cópia</button>
+      </div>
+      <input type="file" id="importar" accept="application/json,.json" hidden>
+      <p class="msg" id="d-msg" role="status"></p>
+    </div>
+    <div class="card" id="c-contato" hidden>
+      <h2>Sugestões</h2>
+      <p class="muted">Faltou algo ou encontrou um erro? Me conte.</p>
+      <a class="primary" id="l-contato" target="_blank" rel="noopener" href="#">Enviar sugestão</a>
+    </div>
+    <details class="card" id="sobre">
+      <summary>Sobre e privacidade</summary>
+      <p>O Painel do motorista é um app gratuito para controlar ganhos, despesas e km. Não tem relação com a Uber, a 99 ou outras plataformas.</p>
+      <p id="sobre-dados"></p>
+      <p>Ao calcular os km por endereço, o app envia aos serviços de mapa do OpenStreetMap o endereço que você digitou ou, se você usar o GPS, a sua localização, para achar o local e calcular a rota. Se preferir não enviar, desmarque o GPS e digite os km.</p>
+      <p>Os km são estimativas e podem diferir do aplicativo que você usa. O app não substitui contador nem orientação financeira, e é oferecido como está, sem garantia de funcionamento dos serviços de mapa.</p>
+    </details>
   </section>
 </main>
 
@@ -183,8 +218,18 @@ function num(s){s=String(s).trim().replace(/[R$\s]/g,'');if(!s)return 0;
   const n=Number(s);return Number.isFinite(n)&&n>=0?n:NaN}
 const dia=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 
+// Contato para sugestões. Preencha um dos dois: WhatsApp com DDI e DDD, só números (ex.: 5585999999999), ou o usuário do Instagram, sem @.
+const CONTATO={whatsapp:'',instagram:''};
+function contato(){
+  const w=CONTATO.whatsapp.replace(/\D/g,''),ig=CONTATO.instagram.replace(/[^\w.]/g,''),a=$('l-contato');
+  if(w)a.href='https://wa.me/'+w+'?text='+encodeURIComponent('Olá! Tenho uma sugestão para o Painel do motorista: ');
+  else if(ig){a.href='https://instagram.com/'+ig;a.textContent='Falar pelo Instagram'}
+  else return;
+  $('c-contato').hidden=false;
+}
+if(/Instagram|FBAN|FBAV/i.test(navigator.userAgent))$('ig-aviso').hidden=false;
 let itens=[],periodo='hoje',tipo='ganho',store=null;
-const CARRO=['pkm','base','minimo'];
+const CARRO=['pkm','base','minimo','meta','metatipo'],NUMS=['pkm','base','minimo','meta'];
 
 function filtrados(){
   const h=dia(),s=new Date();s.setDate(s.getDate()-6);const ini=dia(s);
@@ -200,6 +245,15 @@ function render(){
   $('gkm').textContent=km?brl(gk/km):'—';
   $('ckm').textContent=km?brl(d/km):'—';
   $('lh').textContent=hr?brl(lucroHoras/hr):'—';
+  const mt=num($('meta').value),meta=Number.isFinite(mt)?mt:0,mostra=periodo==='hoje'&&meta>0;
+  $('meta-card').hidden=!mostra;
+  if(mostra){
+    const feito=$('metatipo').value==='lucro'?g-d:g,pct=Math.max(0,Math.min(100,feito/meta*100)),bate=feito>=meta;
+    $('meta-feito').textContent=brl(feito)+' de '+brl(meta)+' ('+Math.round(pct)+'%)';
+    $('meta-bar').firstElementChild.style.width=pct+'%';$('meta-bar').classList.toggle('ok',bate);$('meta-bar').setAttribute('aria-valuenow',Math.round(pct));
+    $('meta-txt').className='msg'+(bate?' good':'');
+    $('meta-txt').textContent=bate?(feito>meta?'Meta batida! '+brl(feito-meta)+' acima do objetivo.':'Meta batida!'):'Faltam '+brl(meta-feito)+' para a meta de hoje.';
+  }
   $('vazio').textContent=l.length?'':'Nada lançado neste período. Toque em "Lançar" para registrar um ganho ou uma despesa.';
   $('lista').replaceChildren(...l.map(linha));
 }
@@ -368,16 +422,46 @@ $('p-lancar').onclick=()=>{
   $('msg').className='msg';$('msg').textContent='Confira os dados e toque em Salvar ganho.';
 };
 
-for(const id of CARRO)$(id).oninput=()=>{particular();$('c-msg').textContent=''};
+for(const id of CARRO)$(id).oninput=()=>{particular();render();$('c-msg').textContent=''};
 $('f-config').onsubmit=async e=>{
   e.preventDefault();const m=$('c-msg'),erro=t=>{m.className='msg bad';m.textContent=t};
-  if(CARRO.some(k=>Number.isNaN(num($(k).value))))return erro('Use só números, por exemplo 2,50.');
-  if(!(num($('pkm').value)>0))return erro('Informe o valor por km.');
+  if(NUMS.some(k=>Number.isNaN(num($(k).value))))return erro('Use só números, por exemplo 2,50.');
   try{await store.carro(Object.fromEntries(CARRO.map(k=>[k,$(k).value])));m.className='msg good';m.textContent='Configurações salvas.'}
   catch(err){erro('Não foi possível salvar. Verifique a conexão e tente de novo.')}
 };
 
-function aplicarCarro(c){queueMicrotask(particular);for(const k of CARRO)if(c&&typeof c[k]==='string'&&document.activeElement!==$(k))$(k).value=c[k]}
+$('exportar').onclick=()=>{
+  const m=$('d-msg');
+  const dados={app:'painel-do-motorista',versao:1,exportado:new Date().toISOString(),itens:itens.map(({id,...x})=>x),config:Object.fromEntries(CARRO.map(k=>[k,$(k).value]))};
+  try{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(dados)],{type:'application/json'}));
+    const a=document.createElement('a');a.href=url;a.download='painel-motorista-'+dia()+'.json';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    m.className='msg good';m.textContent=itens.length?'Cópia gerada com '+itens.length+' lançamentos. Guarde o arquivo em um lugar seguro.':'Cópia gerada, mas ainda não há lançamentos.';
+  }catch(e){m.className='msg bad';m.textContent='Não foi possível gerar a cópia neste navegador.'}
+};
+$('importar-btn').onclick=()=>$('importar').click();
+$('importar').onchange=async e=>{
+  const f=e.target.files[0],m=$('d-msg'),erro=t=>{m.className='msg bad';m.textContent=t};e.target.value='';
+  if(!f)return;
+  if(f.size>5e6)return erro('O arquivo é grande demais para ser uma cópia do app.');
+  let j;try{j=JSON.parse(await f.text())}catch(_){return erro('Esse arquivo não é uma cópia válida do app.')}
+  if(!j||j.app!=='painel-do-motorista'||!Array.isArray(j.itens))return erro('Esse arquivo não é uma cópia deste app.');
+  if(j.itens.length>5000)return erro('A cópia tem lançamentos demais. O limite é 5.000.');
+  const pos=v=>Number.isFinite(v)&&v>=0&&v<1e7;
+  const ok=x=>x&&(x.tipo==='ganho'||x.tipo==='despesa')&&/^\d{4}-\d{2}-\d{2}$/.test(x.data)&&pos(x.valor)&&x.valor>0&&typeof x.nome==='string'&&Number.isFinite(x.criado);
+  const chave=x=>x.criado+'|'+x.data+'|'+x.valor,tem=new Set(itens.map(chave));
+  const limpo=x=>{const o={tipo:x.tipo,data:x.data,valor:x.valor,criado:x.criado,nome:x.nome.slice(0,60)};
+    for(const k of ['km','min','horas','kmf'])if(pos(x[k]))o[k]=x[k];if(x.corrida===true)o.corrida=true;return o};
+  const novos=j.itens.filter(ok).filter(x=>!tem.has(chave(x))).map(limpo);
+  try{
+    if(novos.length)await store.lote(novos);
+    if(j.config&&!$('pkm').value&&!$('meta').value){for(const k of CARRO)if(typeof j.config[k]==='string'&&(k!=='metatipo'||['ganhos','lucro'].includes(j.config[k])))$(k).value=j.config[k].slice(0,12);
+      await store.carro(Object.fromEntries(CARRO.map(k=>[k,$(k).value])));particular()}
+    m.className='msg good';m.textContent=novos.length+' lançamentos importados'+(j.itens.length>novos.length?'. '+(j.itens.length-novos.length)+' já existiam ou eram inválidos.':'.');
+  }catch(err){erro('Não foi possível importar a cópia. Tente de novo.')}
+};
+function aplicarCarro(c){queueMicrotask(particular);for(const k of CARRO)if(c&&typeof c[k]==='string'&&document.activeElement!==$(k)&&(k!=='metatipo'||['ganhos','lucro'].includes(c[k])))$(k).value=c[k];render()}
 function pronto(){$('salvar').disabled=$('salvar-config').disabled=false}
 
 function local(){
@@ -385,18 +469,22 @@ function local(){
   const gravar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){$('status').textContent='Este navegador não está guardando os dados.'}};
   itens=ler('motorista.itens',[]);
   const fim=()=>{gravar('motorista.itens',itens);render();ultimoKm()};
-  store={salvar:async i=>{itens.push({...i,id:String(i.criado)});fim()},apagar:async id=>{itens=itens.filter(i=>i.id!==id);fim()},carro:async c=>gravar('motorista.carro',c)};
+  store={lote:async a=>{a.forEach(i=>itens.push({...i,id:String(i.criado)}));fim()},salvar:async i=>{itens.push({...i,id:String(i.criado)});fim()},apagar:async id=>{itens=itens.filter(i=>i.id!==id);fim()},carro:async c=>gravar('motorista.carro',c)};
   $('status').textContent='Dados salvos só neste aparelho.';
+  $('dados-info').textContent='Seus lançamentos ficam só neste aparelho e neste navegador. Se você limpar os dados do navegador, eles são apagados. Exporte uma cópia de vez em quando.';
+  $('sobre-dados').textContent='Seus lançamentos e configurações ficam só neste aparelho e neste navegador. O criador do app não recebe esses dados.';
   aplicarCarro(ler('motorista.carro',null));render();ultimoKm();pronto();
 }
 async function iniciar(){
-  $('data').value=dia();render();
+  $('data').value=dia();render();contato();
   const c=window.claude;
   const [db,user]=c?await Promise.all([c.use('db'),c.use('user')]):[null,null];
   const uid=user?await user.id():null;
   if(!db||!uid)return local();
   const col=db.collection('data/users/'+uid+'/app/lancamentos'),cfg=db.doc('data/users/'+uid+'/carro');
-  store={salvar:i=>col.add(i),apagar:id=>col.doc(id).delete(),carro:v=>cfg.set(v)};
+  store={lote:async a=>{for(const i of a)await col.add(i)},salvar:i=>col.add(i),apagar:id=>col.doc(id).delete(),carro:v=>cfg.set(v)};
+  $('dados-info').textContent='Seus lançamentos ficam salvos na sua conta. Você também pode exportar uma cópia.';
+  $('sobre-dados').textContent='Seus lançamentos e configurações ficam salvos na sua conta.';
   const falha=()=>{$('status').textContent='Não foi possível carregar seus dados.'};
   const lento=setTimeout(()=>{$('status').textContent='Ainda carregando. Verifique sua internet.'},10000);
   col.onSnapshot(s=>{itens=s.docs.map(d=>({...d.data(),id:d.id}));render();ultimoKm();
