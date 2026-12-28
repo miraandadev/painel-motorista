@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <style>html{-webkit-text-size-adjust:100%}body{margin:0}:root{padding-top:env(safe-area-inset-top,0px)}</style>
-<title>Painel do motorista</title>
-<meta name="description" content="App de gestão financeira para motorista de aplicativo. Lance ganhos, despesas e quilômetros, veja lucro líquido, valor por km e por hora e faça orçamento de corrida particular por km, com os km calculados pelo endereço. Controle de corridas em português, feito para celular.">
+<title>Giro Certo</title>
+<meta name="description" content="Giro Certo: app de gestão financeira para motorista de aplicativo. Lance ganhos, despesas e quilômetros, veja lucro líquido, valor por km e por hora e faça orçamento de corrida particular por km, com os km calculados pelo endereço. Controle de corridas em português, feito para celular.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
 <style>
 /* layout: coluna única de celular, painel tipo taxímetro no topo, navegação fixa embaixo */
@@ -64,7 +64,7 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
 
 <body>
 <main>
-  <header><h1>Painel do motorista</h1><p class="muted" id="status">Conectando aos seus dados…</p></header>
+  <header><h1>Giro Certo</h1><p class="muted" id="status">Conectando aos seus dados…</p></header>
   <div class="card" id="ig-aviso" hidden><b>Abra no navegador do celular</b><span class="muted">Dentro do Instagram o GPS e a opção de adicionar à tela inicial costumam não funcionar. Toque nos três pontinhos e escolha “Abrir no navegador”.</span></div>
 
   <section id="v-painel">
@@ -202,7 +202,7 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
     </div>
     <details class="card" id="sobre">
       <summary>Sobre e privacidade</summary>
-      <p>O Painel do motorista é um app gratuito para controlar ganhos, despesas e km. Não tem relação com a Uber, a 99 ou outras plataformas.</p>
+      <p>O Giro Certo é um app gratuito para controlar ganhos, despesas e km. Não tem relação com a Uber, a 99 ou outras plataformas.</p>
       <p id="sobre-dados"></p>
       <p>Ao calcular os km por endereço, o app envia aos serviços de mapa do OpenStreetMap o endereço que você digitou ou, se você usar o GPS, a sua localização, para achar o local e calcular a rota. Se preferir não enviar, desmarque o GPS e digite os km.</p>
       <p>Os km são estimativas e podem diferir do aplicativo que você usa. O app não substitui contador nem orientação financeira, e é oferecido como está, sem garantia de funcionamento dos serviços de mapa.</p>
@@ -230,7 +230,7 @@ const dia=(d=new Date())=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,
 const CONTATO={whatsapp:'5585994480947',instagram:''};
 function contato(){
   const w=CONTATO.whatsapp.replace(/\D/g,''),ig=CONTATO.instagram.replace(/[^\w.]/g,''),a=$('l-contato');
-  if(w)a.href='https://wa.me/'+w+'?text='+encodeURIComponent('Olá! Tenho uma sugestão para o Painel do motorista: ');
+  if(w)a.href='https://wa.me/'+w+'?text='+encodeURIComponent('Olá! Tenho uma sugestão para o Giro Certo: ');
   else if(ig){a.href='https://instagram.com/'+ig;a.textContent='Falar pelo Instagram'}
   else return;
   $('c-contato').hidden=false;
@@ -476,7 +476,7 @@ $('exportar').onclick=()=>{
   const dados={app:'painel-do-motorista',versao:1,exportado:new Date().toISOString(),itens:itens.map(({id,...x})=>x),config:Object.fromEntries(CARRO.map(k=>[k,$(k).value]))};
   try{
     const url=URL.createObjectURL(new Blob([JSON.stringify(dados)],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='painel-motorista-'+dia()+'.json';document.body.append(a);a.click();a.remove();
+    const a=document.createElement('a');a.href=url;a.download='giro-certo-'+dia()+'.json';document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),1000);
     m.className='msg good';m.textContent=itens.length?'Cópia gerada com '+itens.length+' lançamentos. Guarde o arquivo em um lugar seguro.':'Cópia gerada, mas ainda não há lançamentos.';
   }catch(e){m.className='msg bad';m.textContent='Não foi possível gerar a cópia neste navegador.'}
