@@ -52,6 +52,7 @@ a.primary[aria-disabled="true"]{opacity:.55;pointer-events:none}
 .outline{border-color:var(--line);background:var(--card)}
 label.check{flex-direction:row;align-items:center;gap:10px}.check input{width:22px;height:22px;accent-color:var(--accent)}
 .muted a{color:var(--fg)}
+.acoes{display:flex;flex-direction:column;gap:4px}
 .bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}.bar.ok i{background:var(--good)}
 @media (prefers-reduced-motion:reduce){.bar i{transition:none}}
 details.card summary{cursor:pointer;font:600 20px var(--d)}details.card p{margin:8px 0 0;font-size:15px}
@@ -67,6 +68,11 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
   <div class="card" id="ig-aviso" hidden><b>Abra no navegador do celular</b><span class="muted">Dentro do Instagram o GPS e a opção de adicionar à tela inicial costumam não funcionar. Toque nos três pontinhos e escolha “Abrir no navegador”.</span></div>
 
   <section id="v-painel">
+    <div class="card" id="aberto-card" hidden>
+      <b>Dia em andamento</b>
+      <span class="muted" id="aberto-txt"></span>
+      <button class="primary" type="button" id="aberto-btn">Encerrar o dia</button>
+    </div>
     <div class="seg" id="periodo">
       <button type="button" data-p="hoje" aria-pressed="true">Hoje</button>
       <button type="button" data-p="semana" aria-pressed="false">7 dias</button>
@@ -120,6 +126,7 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
           <div><span class="muted">Valor por hora</span><b id="pv-h">—</b></div>
         </div>
       </div>
+      <p class="muted" id="dica-dia" hidden>Para abrir o dia, preencha só o km inicial e deixe o valor em branco. No fim do dia, toque em Editar no lançamento e complete o km final, o valor e as horas.</p>
       <div id="f-km" hidden>
         <div style="display:flex;flex-direction:column;gap:12px">
           <div class="two">
@@ -133,6 +140,7 @@ nav button[aria-current="page"]{background:var(--accent);color:var(--accent-fg)}
         </div>
       </div>
       <button class="primary" type="submit" id="salvar" disabled>Salvar ganho</button>
+      <button class="outline" type="button" id="cancelar-edicao" hidden>Cancelar edição</button>
       <p class="msg" id="msg" role="status"></p>
     </form>
   </section>
@@ -245,6 +253,9 @@ function render(){
   $('gkm').textContent=km?brl(gk/km):'—';
   $('ckm').textContent=km?brl(d/km):'—';
   $('lh').textContent=hr?brl(lucroHoras/hr):'—';
+  const ab=itens.filter(i=>i.aberto).sort((a,b)=>b.data.localeCompare(a.data)||b.criado-a.criado)[0];
+  $('aberto-card').hidden=!ab;
+  if(ab){$('aberto-txt').textContent='Aberto em '+ab.data.split('-').reverse().slice(0,2).join('/')+(ab.kmi?', km inicial '+ab.kmi:'')+'. Ao terminar, informe o km final e o valor faturado.';$('aberto-btn').onclick=()=>editar(ab)}
   const mt=num($('meta').value),meta=Number.isFinite(mt)?mt:0,mostra=periodo==='hoje'&&meta>0;
   $('meta-card').hidden=!mostra;
   if(mostra){
@@ -261,18 +272,21 @@ function linha(i){
   const li=document.createElement('li'),info=document.createElement('span'),v=document.createElement('span'),b=document.createElement('button');
   const det=[i.data.split('-').reverse().slice(0,2).join('/')];
   if(i.corrida)det.push('corrida');
+  if(i.aberto){if(i.kmi)det.push('km inicial '+i.kmi);det.push('em andamento')}
   if(i.km)det.push(dec(i.km)+' km');
   if(i.corrida&&i.min)det.push(dec(i.min)+' min');else if(i.horas)det.push(dec(i.horas)+' h');
   if(i.tipo==='ganho'){if(i.km>0)det.push(brl(i.valor/i.km)+'/km');if(i.horas>0)det.push(brl(i.valor/i.horas)+'/h')}
   const t=document.createElement('strong'),s=document.createElement('div');
   t.textContent=i.nome;s.className='muted';s.textContent=det.join(' · ');info.append(t,s);
-  v.className='v '+(i.tipo==='ganho'?'good':'bad');v.textContent=(i.tipo==='ganho'?'+':'−')+brl(i.valor);
+  v.className='v '+(i.aberto?'muted':i.tipo==='ganho'?'good':'bad');v.textContent=i.aberto?'—':(i.tipo==='ganho'?'+':'−')+brl(i.valor);
   b.type='button';b.textContent='Excluir';
   b.onclick=async()=>{
     if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Confirmar';setTimeout(()=>{delete b.dataset.ok;b.textContent='Excluir'},3000);return}
     try{await store.apagar(i.id)}catch(e){$('status').textContent='Não foi possível excluir. Tente de novo.'}
   };
-  li.append(info,v,b);return li;
+  const be=document.createElement('button'),ac=document.createElement('div');
+  be.type='button';be.textContent=i.aberto?'Encerrar':'Editar';be.onclick=()=>editar(i);ac.className='acoes';ac.append(be,b);
+  li.append(info,v,ac);return li;
 }
 function ultimoKm(){
   const u=itens.filter(i=>i.kmf).sort((a,b)=>b.data.localeCompare(a.data)||b.criado-a.criado)[0];
@@ -283,11 +297,12 @@ document.querySelector('nav').onclick=e=>{const v=e.target.dataset.v;if(!v)retur
   e.target.setAttribute('aria-current','page');scrollTo(0,0)};
 function segmento(id,fn){$(id).onclick=e=>{if(e.target.tagName!=='BUTTON')return;for(const b of $(id).children)b.setAttribute('aria-pressed',b===e.target);fn(e.target.dataset)}}
 segmento('periodo',d=>{periodo=d.p;render()});
-let modoG='corrida';
+let modoG='corrida',editando=null;
 function visao(){const g=tipo==='ganho';
   $('plataforma').parentElement.hidden=!g;$('modo-g').hidden=!g;
   $('f-corr').hidden=!(g&&modoG==='corrida');$('f-km').hidden=!(g&&modoG==='dia');
-  $('f-cat').hidden=g;$('salvar').textContent=g&&modoG==='corrida'?'Salvar corrida':'Salvar '+tipo;$('msg').textContent=''}
+  $('f-cat').hidden=g;$('dica-dia').hidden=!(g&&modoG==='dia');
+  $('salvar').textContent=editando?'Salvar alterações':g&&modoG==='corrida'?'Salvar corrida':'Salvar '+tipo;$('msg').textContent=''}
 segmento('tipo',d=>{tipo=d.t;visao()});
 segmento('modo-g',d=>{modoG=d.m;visao()});
 function prev(){const v=num($('valor').value),k=num($('kmc').value),m=num($('minc').value);
@@ -301,8 +316,10 @@ $('form').onsubmit=async e=>{
   e.preventDefault();const m=$('msg'),erro=t=>{m.className='msg bad';m.textContent=t};
   const valor=num($('valor').value),data=$('data').value;
   if(!data)return erro('Escolha a data.');
-  if(!(valor>0))return erro('Digite um valor maior que zero.');
-  const item={tipo,data,valor,criado:Date.now(),nome:tipo==='ganho'?$('plataforma').value:$('categoria').value};
+  if(Number.isNaN(valor))return erro('Confira o valor: use só números.');
+  const abre=tipo==='ganho'&&modoG==='dia'&&!(valor>0)&&num($('kmi').value)>0;
+  if(!(valor>0)&&!abre)return erro('Digite um valor maior que zero. Para abrir o dia, preencha só o km inicial.');
+  const item={tipo,data,valor,criado:editando?editando.criado:Date.now(),nome:tipo==='ganho'?$('plataforma').value:$('categoria').value};
   if(tipo==='ganho'&&modoG==='corrida'){
     const km=num($('kmc').value),min=num($('minc').value);
     if(!(km>0)||!(min>0))return erro('Informe os km e os minutos da corrida, só com números.');
@@ -311,15 +328,39 @@ $('form').onsubmit=async e=>{
     const a=num($('kmi').value),b=num($('kmf').value),km=num($('kmr').value),h=num($('horas').value);
     if([a,b,km,h].some(Number.isNaN))return erro('Confira os campos de km e horas: use só números.');
     if(a&&b&&b<a)return erro('O km final precisa ser maior que o inicial.');
-    item.km=km;item.horas=h;item.kmf=b;
+    item.km=km||(a>0&&b>a?b-a:0);item.horas=h;if(b)item.kmf=b;if(a)item.kmi=a;if(abre)item.aberto=true;
   }
   $('salvar').disabled=true;
-  try{await store.salvar(item);
+  try{
+    const edit=editando;
+    if(edit)await store.atualizar(edit.id,item);else await store.salvar(item);
     for(const id of ['valor','kmi','kmf','kmr','horas','kmc','minc'])$(id).value='';prev();
-    m.className='msg good';m.textContent=item.corrida?'Corrida de '+brl(valor)+' salva.':item.tipo==='ganho'?'Ganho de '+brl(valor)+' salvo.':'Despesa de '+brl(valor)+' salva.';
+    editando=null;$('cancelar-edicao').hidden=true;visao();
+    m.className='msg good';m.textContent=item.aberto?'Dia aberto com km inicial '+item.kmi+'. No fim do dia, toque em Encerrar no Painel.':edit?'Alterações salvas.':item.corrida?'Corrida de '+brl(valor)+' salva.':item.tipo==='ganho'?'Ganho de '+brl(valor)+' salvo.':'Despesa de '+brl(valor)+' salva.';
   }catch(err){erro('Não foi possível salvar. Verifique a conexão e tente de novo.')}
   $('salvar').disabled=false;
 };
+
+function selecionar(sel,val){if(![...sel.options].some(o=>o.value===val||o.text===val)){const o=document.createElement('option');o.textContent=val;sel.append(o)}sel.value=val}
+const txt=(n,d)=>String(+n.toFixed(d)).replace('.',',');
+function sairEdicao(){editando=null;$('cancelar-edicao').hidden=true;for(const id of ['valor','kmi','kmf','kmr','horas','kmc','minc'])$(id).value='';prev();visao()}
+$('cancelar-edicao').onclick=sairEdicao;
+function editar(i){
+  document.querySelector('nav [data-v=lancar]').click();
+  document.querySelector('#tipo [data-t='+i.tipo+']').click();
+  if(i.tipo==='ganho')document.querySelector('#modo-g [data-m='+(i.corrida?'corrida':'dia')+']').click();
+  editando=i;
+  for(const id of ['valor','kmi','kmf','kmr','horas','kmc','minc'])$(id).value='';
+  $('data').value=i.data;
+  selecionar(i.tipo==='ganho'?$('plataforma'):$('categoria'),i.nome);
+  $('valor').value=i.aberto?'':txt(i.valor,2);
+  if(i.tipo==='ganho'){
+    if(i.corrida){$('kmc').value=i.km?txt(i.km,1):'';$('minc').value=i.min?txt(i.min,0):i.horas?txt(i.horas*60,0):''}
+    else{$('kmi').value=i.kmi||'';$('kmf').value=i.kmf||'';$('kmr').value=i.km?txt(i.km,1):'';$('horas').value=i.horas?txt(i.horas,2):''}
+  }
+  prev();visao();$('cancelar-edicao').hidden=false;
+  $('msg').className='msg';$('msg').textContent=i.aberto?'Encerrando o dia '+i.data.split('-').reverse().slice(0,2).join('/')+'. Informe o km final, o valor e as horas.':'Editando o lançamento de '+i.data.split('-').reverse().slice(0,2).join('/')+'.';
+}
 
 let orc=null;
 function particular(){
@@ -414,12 +455,12 @@ $('p-calc').onclick=()=>{if(!pronto2())$('p-rota').textContent=$('p-gps').checke
 $('p-km').oninput=$('p-volta').onchange=particular;
 $('p-fone').oninput=whats;
 $('p-lancar').onclick=()=>{
-  const o=orc;
+  const o=orc;sairEdicao();
   document.querySelector('#tipo [data-t=ganho]').click();
   $('plataforma').value='Particular';$('valor').value=o.valor.toFixed(2).replace('.',',');
   document.querySelector('#modo-g [data-m=corrida]').click();$('kmc').value=dec(o.km);$('minc').value='';$('kmi').value=$('kmf').value='';prev();
   document.querySelector('nav [data-v=lancar]').click();
-  $('msg').className='msg';$('msg').textContent='Confira os dados e toque em Salvar ganho.';
+  $('msg').className='msg';$('msg').textContent='Confira os dados e informe os minutos e toque em Salvar corrida.';
 };
 
 for(const id of CARRO)$(id).oninput=()=>{particular();render();$('c-msg').textContent=''};
@@ -449,10 +490,10 @@ $('importar').onchange=async e=>{
   if(!j||j.app!=='painel-do-motorista'||!Array.isArray(j.itens))return erro('Esse arquivo não é uma cópia deste app.');
   if(j.itens.length>5000)return erro('A cópia tem lançamentos demais. O limite é 5.000.');
   const pos=v=>Number.isFinite(v)&&v>=0&&v<1e7;
-  const ok=x=>x&&(x.tipo==='ganho'||x.tipo==='despesa')&&/^\d{4}-\d{2}-\d{2}$/.test(x.data)&&pos(x.valor)&&x.valor>0&&typeof x.nome==='string'&&Number.isFinite(x.criado);
+  const ok=x=>x&&(x.tipo==='ganho'||x.tipo==='despesa')&&/^\d{4}-\d{2}-\d{2}$/.test(x.data)&&pos(x.valor)&&(x.valor>0||x.aberto===true)&&typeof x.nome==='string'&&Number.isFinite(x.criado);
   const chave=x=>x.criado+'|'+x.data+'|'+x.valor,tem=new Set(itens.map(chave));
   const limpo=x=>{const o={tipo:x.tipo,data:x.data,valor:x.valor,criado:x.criado,nome:x.nome.slice(0,60)};
-    for(const k of ['km','min','horas','kmf'])if(pos(x[k]))o[k]=x[k];if(x.corrida===true)o.corrida=true;return o};
+    for(const k of ['km','min','horas','kmf','kmi'])if(pos(x[k]))o[k]=x[k];if(x.corrida===true)o.corrida=true;if(x.aberto===true)o.aberto=true;return o};
   const novos=j.itens.filter(ok).filter(x=>!tem.has(chave(x))).map(limpo);
   try{
     if(novos.length)await store.lote(novos);
@@ -469,7 +510,7 @@ function local(){
   const gravar=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){$('status').textContent='Este navegador não está guardando os dados.'}};
   itens=ler('motorista.itens',[]);
   const fim=()=>{gravar('motorista.itens',itens);render();ultimoKm()};
-  store={lote:async a=>{a.forEach(i=>itens.push({...i,id:String(i.criado)}));fim()},salvar:async i=>{itens.push({...i,id:String(i.criado)});fim()},apagar:async id=>{itens=itens.filter(i=>i.id!==id);fim()},carro:async c=>gravar('motorista.carro',c)};
+  store={atualizar:async(id,i)=>{itens=itens.map(x=>x.id===id?{...i,id}:x);fim()},lote:async a=>{a.forEach(i=>itens.push({...i,id:String(i.criado)}));fim()},salvar:async i=>{itens.push({...i,id:String(i.criado)});fim()},apagar:async id=>{itens=itens.filter(i=>i.id!==id);fim()},carro:async c=>gravar('motorista.carro',c)};
   $('status').textContent='Dados salvos só neste aparelho.';
   $('dados-info').textContent='Seus lançamentos ficam só neste aparelho e neste navegador. Se você limpar os dados do navegador, eles são apagados. Exporte uma cópia de vez em quando.';
   $('sobre-dados').textContent='Seus lançamentos e configurações ficam só neste aparelho e neste navegador. O criador do app não recebe esses dados.';
@@ -482,7 +523,7 @@ async function iniciar(){
   const uid=user?await user.id():null;
   if(!db||!uid)return local();
   const col=db.collection('data/users/'+uid+'/app/lancamentos'),cfg=db.doc('data/users/'+uid+'/carro');
-  store={lote:async a=>{for(const i of a)await col.add(i)},salvar:i=>col.add(i),apagar:id=>col.doc(id).delete(),carro:v=>cfg.set(v)};
+  store={atualizar:(id,i)=>col.doc(id).set(i),lote:async a=>{for(const i of a)await col.add(i)},salvar:i=>col.add(i),apagar:id=>col.doc(id).delete(),carro:v=>cfg.set(v)};
   $('dados-info').textContent='Seus lançamentos ficam salvos na sua conta. Você também pode exportar uma cópia.';
   $('sobre-dados').textContent='Seus lançamentos e configurações ficam salvos na sua conta.';
   const falha=()=>{$('status').textContent='Não foi possível carregar seus dados.'};
